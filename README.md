@@ -453,8 +453,14 @@ Pixel diff typically eliminates ~80% of pages before anything costs money.
 ### 7.1 `pages.json`
 
 ```json
-["/", "/pricing", "/blog", "/invoices", "/invoices/new"]
+{
+  "viewports": { "desktop": { "width": 1440, "height": 900 } },
+  "pages": ["/", "/pricing", "/blog", { "path": "/checkout", "viewports": ["desktop"] }]
+}
 ```
+
+A plain list, `["/", "/pricing"]`, still works and uses the default three viewports. A page object can set `viewports`,
+`waitFor`, `mask`, `auth` and `steps`; the tool's own README is the reference.
 
 ### 7.2 `shoot.mjs` — capture
 
@@ -578,7 +584,7 @@ line. Exit non-zero if any severity >= 3."
 ./vr.sh https://prod.example.com   # after — compares against before
 ```
 
-Claude Code reads the PNGs with its own Read tool. No API key, no base64, billed against the plan.
+The judge is `judge-adapter.sh`: `VR_JUDGE=opencode` (default, `opencode/kimi-k3.1-pro`) or `VR_JUDGE=claude`, `VR_MODEL` to pin a model. Each reads the PNGs with its own Read tool -- no API key, no base64 -- and is restricted to reading, so page text cannot make it run anything. A normal run is a few cents on OpenCode, or plan tokens on Claude.
 
 ### 7.6 Gotchas
 
