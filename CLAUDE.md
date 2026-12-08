@@ -1,5 +1,19 @@
 # Instructions for Claude in this repo
 
+## Before editing anything
+
+Finish the full plan first. Do not create, edit, or delete any file — and do not run any command that
+changes files — until I say to start: "go ahead", "approved", "go", "edit", "делай". Showing a plan,
+answering a clarifying question, or spotting a small obvious fix is not that signal. One "go" covers the
+plan you just presented, not work you invent afterwards. Running tests, linters and read-only Git
+commands is not editing: do it without asking.
+
+## Do not hand me my own work
+
+Never ask me to run a command you can run yourself (a test, a linter, `git status`, an install) or to
+look something up in the repo. Ask only for what is genuinely mine: the go-ahead to start editing, or a
+decision between options. When you ask, ask once, state the options, and recommend one.
+
 ## Evals
 
 Evals run locally with the command-line `claude` sign-in. Do not propose or set up an API key, token or CI secret for them unless asked.
