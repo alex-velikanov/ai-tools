@@ -1,0 +1,27 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "opencode/glm-5.3",
+  "small_model": "opencode/glm-5.3-flash",
+  "agent": {
+    "plan": {
+      "model": "opencode/kimi-k3.1-pro",
+      "description": "Independent reviewer/architect (different weights from the generator)"
+    },
+    "build": {
+      "model": "opencode/glm-5.3",
+      "description": "Generator of Playwright tests and fixes"
+    }
+  },
+  "mcp": {
+    "playwright": {
+      "type": "local",
+      "command": [
+        "npx",
+        "@playwright/mcp@latest",
+        "--caps",
+        "core"
+      ],
+      "enabled": true
+    }
+  }
+}

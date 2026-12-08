@@ -114,6 +114,13 @@ p = sys.argv[1]; c = json.load(open(p)); c["mcpServers"]["xdebug"] = {"command":
 PY
 "$HARNESS/bootstrap.sh" "$D" --php=backend --web=frontend --db postgres >/dev/null 2>&1
 check "an existing MCP server entry is not overwritten" bash -c "python3 -c \"import json; assert json.load(open('$D/.cursor/mcp.json'))['mcpServers']['xdebug']['command']=='custom'\""
+python3 - "$D/opencode.json" <<'PY'
+import json, sys
+c = json.load(open(sys.argv[1])); c["mcp"]["xdebug"] = {"type": "local", "command": ["custom"], "enabled": True}; json.dump(c, open(sys.argv[1], "w"))
+PY
+"$HARNESS/bootstrap.sh" "$D" --php=backend --web=frontend --db postgres >/dev/null 2>&1
+check "an existing opencode MCP server entry is not overwritten" bash -c "python3 -c \"import json; assert json.load(open('$D/opencode.json'))['mcp']['xdebug']['command']==['custom']\""
+check "ai-review.sh is installed executable" bash -c "[ -x '$D/scripts/ai-review.sh' ]"
 expect_fail() {  # expect_fail <label> <expected message fragment> <args...>
   local label="$1" msg="$2"; shift 2
   local out; out="$("$HARNESS/bootstrap.sh" "$WORK/neg" "$@" 2>&1)"; local rc=$?
@@ -150,6 +157,32 @@ else:
 print(json.dumps({"is_error": False, "structured_output": out}))
 PY
 chmod +x "$FAKE/claude"
+# A stand-in opencode that mimics `opencode run --format json` (NDJSON events; the answer is the "text" part).
+cat > "$FAKE/opencode" <<'PY'
+#!/usr/bin/env python3
+import json, os, sys
+prompt = sys.argv[-1]
+with open(os.environ["FAKE_LOG"], "a") as log:
+    log.write(json.dumps({"args": sys.argv[1:], "cwd": os.getcwd(), "files": os.listdir("."), "prompt": prompt}) + "\n")
+mode = os.environ.get("FAKE_MODE", "ok")
+is_grade = "You are grading a code review" in prompt
+if mode == "garbage":
+    text = "I could not do that"
+elif mode == "no-json":
+    text = "prose with no object anywhere"
+elif is_grade:
+    text = json.dumps({"matched": "WRONG_FINDING" not in prompt, "reason": "stub"})
+else:
+    severity = 4 if "HAS_BUG" in prompt else 2 if "NITPICK" in prompt else None
+    word = "WRONG_FINDING" if "OFF_TARGET" in prompt else "stub"
+    text = json.dumps({"findings": [] if severity is None else [{"file": "a", "line": 1, "bug": word, "trigger": "x", "severity": severity}]})
+for t, pt in (("step_start", "step-start"), ("text", "text"), ("step_finish", "step-finish")):
+    part = {"id": t, "sessionID": "s", "messageID": "m", "type": pt}
+    if pt == "text":
+        part["text"] = text
+    print(json.dumps({"type": t, "timestamp": 0, "sessionID": "s", "part": part}))
+PY
+chmod +x "$FAKE/opencode"
 evproj() { local d="$WORK/ev/$1"; rm -rf "$d"; mkdir -p "$d/evals/cases"; cp "$HARNESS/core/files/evals/run.sh" "$HARNESS/core/files/evals/review-prompt.md" "$d/evals/"; echo "$d"; }
 evcase() {  # evcase <proj> <name> <true|false> <diff marker>
   local c="$1/evals/cases/$2"; mkdir -p "$c"; echo "+ $4" > "$c/diff.patch"
@@ -223,6 +256,22 @@ check "evals: harvest.sh writes valid JSON for a commit subject with quotes and 
 ev_workflow() { local f="$HARNESS/core/files/.github/workflows/eval.yml"
   grep -qE 'npm install -g @anthropic-ai/claude-code@[0-9]+\.[0-9]+\.[0-9]+' "$f" && grep -qF 'ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}' "$f"; }
 check "evals: eval.yml installs a pinned claude and passes the API key secret" ev_workflow
+ev_opencode() { local d; d="$(evproj ocode)"; evcase "$d" bug true HAS_BUG; evcase "$d" clean false CLEAN
+  evrun "$d" 0 REVIEWER=opencode && said "recall: 1/1" && said "false positives: 0 of 1" && said "^PASSED" && calls 3 && [ -f "$d/evals/cases/bug/actual.json" ]; }
+check "evals: opencode reviewer runs, grades and passes" ev_opencode
+ev_opencode_blind() { python3 - "$WORK/ev.calls" "$WORK/ev/ocode" <<'PY'
+import json, os, sys
+calls = [json.loads(line) for line in open(sys.argv[1])]; project = os.path.realpath(sys.argv[2])
+assert len(calls) == 3, len(calls)
+for c in calls:
+    assert c["files"] == [] and not os.path.realpath(c["cwd"]).startswith(project), c["cwd"]
+reviews = [c for c in calls if "You are grading a code review" not in c["prompt"]]
+assert len(reviews) == 2, len(reviews)
+for c in reviews:
+    assert "SECRET_ANSWER" not in c["prompt"] + " ".join(c["args"]), "the reviewer saw the expected answer"
+PY
+}
+check "evals: opencode calls are isolated and never see the expected answer" ev_opencode_blind
 
 echo; echo "== fast: skills installer =="
 ST="$WORK/skills-target"; mkdir -p "$ST/foreign"

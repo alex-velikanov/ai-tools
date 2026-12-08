@@ -17,6 +17,7 @@ pre-commit:
 
 pre-push:
   commands:
-    review:
-      run: |
-        echo "Reminder: CodeRabbit reviews the GitHub PR. If that is unavailable, run: coderabbit review --agent --base main"
+    ai-review:
+      # Independent AI review, on a different tool/model from the generator.
+      # Configure via AI_REVIEW_TOOL / AI_REVIEW_MODEL (defaults: opencode / opencode/kimi-k3.1-pro).
+      run: ./scripts/ai-review.sh

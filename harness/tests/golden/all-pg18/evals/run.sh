@@ -12,13 +12,16 @@
 #
 # Exit: 0 passed (or no cases yet), 1 below the thresholds, 2 a case or a model reply is unusable.
 # MODEL (default sonnet) reviews, GRADER_MODEL (default MODEL) grades.
+# REVIEWER (default claude) picks the reviewer CLI: "claude" (structured output via --json-schema) or
+# "opencode" (--format json, the reply is parsed from the model's text). OPENCODE_BIN overrides the
+# opencode path (defaults to opencode on PATH, then ~/.opencode/bin/opencode).
 set -euo pipefail
 
 command -v python3 >/dev/null 2>&1 || { echo "error: evals/run.sh needs python3" >&2; exit 2; }
 
 # -I: do not import modules from the project folder
 exec python3 -I - <<'PY'
-import glob, json, os, subprocess, sys, tempfile
+import glob, json, os, shutil, subprocess, sys, tempfile
 
 MIN_RECALL = 0.7
 MAX_FALSE_POSITIVES = 2
@@ -47,16 +50,35 @@ class Unusable(Exception):
     pass
 
 
-def ask(prompt, model, schema):
-    """One isolated claude call. Returns the structured reply or raises Unusable."""
+REVIEWER = os.environ.get("REVIEWER") or "claude"
+
+
+def run_capture(command, input_text, label):
+    """Run one isolated model call in an empty folder. Returns the CompletedProcess."""
+    with tempfile.TemporaryDirectory() as empty:
+        try:
+            return subprocess.run(command, input=input_text, cwd=empty, capture_output=True, text=True, timeout=600)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            raise Unusable(f"could not run {label}: {error}")
+
+
+def parse_json_text(text):
+    """Extract the first {...} object from a model reply, tolerating ```json fences."""
+    start, end = text.find("{"), text.rfind("}")
+    if start == -1 or end < start:
+        return None
+    try:
+        return json.loads(text[start:end + 1])
+    except ValueError:
+        return None
+
+
+def call_claude(prompt, model, schema):
+    """One isolated claude call, structured output enforced by --json-schema."""
     command = ["claude", "-p", "--model", model,
                "--tools", "", "--safe-mode", "--strict-mcp-config", "--no-session-persistence",
                "--output-format", "json", "--json-schema", json.dumps(schema)]
-    with tempfile.TemporaryDirectory() as empty:
-        try:
-            run = subprocess.run(command, input=prompt, cwd=empty, capture_output=True, text=True, timeout=600)
-        except (OSError, subprocess.TimeoutExpired) as error:
-            raise Unusable(f"could not run claude: {error}")
+    run = run_capture(command, prompt, "claude")
     try:
         reply = json.loads(run.stdout)
     except ValueError:
@@ -68,6 +90,41 @@ def ask(prompt, model, schema):
     if not isinstance(reply.get("structured_output"), dict):
         raise Unusable("claude returned no structured output")
     return reply["structured_output"]
+
+
+def call_opencode(prompt, model, schema):
+    """One isolated opencode call: --format json emits NDJSON, the answer is the model's text."""
+    bin_ = os.environ.get("OPENCODE_BIN") or shutil.which("opencode")
+    if not bin_:
+        home_bin = os.path.join(os.path.expanduser("~"), ".opencode", "bin", "opencode")
+        bin_ = home_bin if os.path.isfile(home_bin) else None
+    if not bin_:
+        raise Unusable("opencode not found (set OPENCODE_BIN or put opencode on PATH)")
+    run = run_capture([bin_, "run", "--model", model, "--format", "json", prompt], None, "opencode")
+    text = ""
+    for line in (run.stdout or "").splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        part = event.get("part") or {}
+        if event.get("type") == "text" and part.get("type") == "text":
+            text += part.get("text", "")
+    if run.returncode != 0 or not text.strip():
+        raise Unusable(f"opencode failed (exit {run.returncode}): {(run.stderr or run.stdout).strip()[:500]}")
+    reply = parse_json_text(text)
+    if not isinstance(reply, dict):
+        raise Unusable(f"opencode returned no JSON object: {text.strip()[:500]}")
+    return reply
+
+
+def ask(prompt, model, schema):
+    """One isolated review/grade call, dispatched by REVIEWER. Returns the structured reply."""
+    if REVIEWER == "claude":
+        return call_claude(prompt, model, schema)
+    if REVIEWER == "opencode":
+        return call_opencode(prompt, model, schema)
+    raise Unusable(f"unknown REVIEWER '{REVIEWER}' (claude|opencode)")
 
 
 def read(path):
