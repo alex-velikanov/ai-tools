@@ -7,7 +7,7 @@ described from the docs.
 
 The harness gives the project: git hooks (gitleaks + Semgrep), a Docker Compose setup (PHP with Xdebug and the
 Xdebug MCP, Node, the database), PHPStan and PHPUnit config, host-side Playwright (`e2e/`) and a visual regression tool
-(`vr/`), an eval harness for your review prompt, MCP servers for Cursor, Dependabot, and an `AGENTS.md` for agents.
+(`vr/`), an eval harness for your review prompt, MCP servers for Cursor and OpenCode, Dependabot, and an `AGENTS.md` for agents.
 It never commits or pushes, and never overwrites a file you've edited.
 
 ---
@@ -20,7 +20,7 @@ Already installed on this machine. To check on another one:
 semgrep --version && gitleaks version && lefthook version   # brew install semgrep gitleaks lefthook
 docker version && docker compose version                    # OrbStack or Docker Desktop, running
 node -v && npm -v                                           # host Node: only for e2e/ and vr/, any recent LTS
-claude --version && command -v harness-init
+opencode --version && command -v dsh && command -v harness-init
 ```
 
 You do **not** need PHP or Composer on the host. `harness-init` prints this same check (the "Tools" block) on
@@ -72,7 +72,7 @@ harness-init . --php=backend --web=frontend --db postgres --install
 
 `--install` is the only part that builds images and adds dependencies. It runs: `docker compose up -d --build`,
 `composer require --dev phpstan/phpstan` **inside the container**, `npm i -D @playwright/test` plus the Chromium
-browsers and `npx playwright init-agents --loop=claude` in `e2e/`, and `npm install` in `vr/`.
+browsers and `npx playwright init-agents --loop=opencode` in `e2e/`, and `npm install` in `vr/`.
 Drop the flag to get just the files; the commands are printed so you can run them later.
 
 ### What you now have
@@ -81,12 +81,12 @@ Drop the flag to get just the files; the commands are printed so you can run the
 |---|---|
 | `compose.yaml` | Three services: `app` (PHP tool container), `web` (Node dev server on port 5173), `db` (Postgres, healthchecked) |
 | `docker/php/Dockerfile` | PHP at the pinned version, Xdebug (trigger-only), Composer, the Xdebug MCP baked in, non-root user |
-| `lefthook.yml` | pre-commit: gitleaks on staged changes + Semgrep on staged PHP/JS/TS/Go. Semgrep retries once if it segfaults. pre-push: CodeRabbit reminder |
+| `lefthook.yml` | pre-commit: gitleaks on staged changes + Semgrep on staged PHP/JS/TS/Go. Semgrep retries once if it segfaults. pre-push: the AI review gate (`./scripts/ai-review.sh`) |
 | `.semgrepignore` | skips `vendor/`, `node_modules/`, `dist/`, `build/` |
 | `backend/phpstan.neon.dist`, `backend/phpunit.xml.dist` | PHPStan level 6 over `src/`; PHPUnit bootstrapped with `vendor/autoload.php`, running `tests/` |
-| `e2e/` | Playwright **on the host**, against the containerised app: config, `seed.spec.ts`, `specs/`, and the planner / generator / healer agents in `e2e/.claude/` |
+| `e2e/` | Playwright **on the host**, against the containerised app: config, `seed.spec.ts`, `specs/`, and the planner / generator / healer agents in `e2e/.opencode/` |
 | `vr/` | visual regression tool (host), fetched from its own repo at the pinned release: `pages.json`, `rubric.md`, `vr.sh`, and the scripts |
-| `.cursor/mcp.json` | `xdebug` (runs inside the `app` container via `docker compose exec -T`) and `playwright` MCP servers |
+| `.cursor/mcp.json`, `opencode.json` | `xdebug` (runs inside the `app` container via `docker compose exec -T`) and `playwright` MCP servers, for Cursor and OpenCode |
 | `evals/`, `.github/workflows/eval.yml` | eval harness for the review prompt; we run it locally, so the workflow (monthly and on `review-prompt.md` changes) gets disabled |
 | `.github/dependabot.yml` | composer (`/backend`), npm (`/frontend`), github-actions; 7-day cooldown |
 | `AGENTS.md` + `CLAUDE.md` | project facts for agents; `CLAUDE.md` is a symlink |
@@ -215,10 +215,10 @@ Start the stack when you sit down (the Xdebug MCP needs the `app` container runn
 docker compose up -d
 ```
 
-The split from the baseline doc: **if you can specify it, delegate it (Claude Code); if you
-have to watch it, do it in Cursor.**
+The split from the baseline doc: **if you can specify it, delegate it (the reviewer tool); if you
+have to watch it, do it in the generator.**
 
-**Plan first, in Claude Code or Cursor.** Describe the feature and get a plan before any code
+**Plan first, in the generator or the reviewer tool.** Describe the feature and get a plan before any code
 (Superpowers' `brainstorming` and `writing-plans` do this). Then attack the plan:
 
 ```
@@ -227,9 +227,9 @@ have to watch it, do it in Cursor.**
 
 It argues *against* the plan. Fix the plan, not the code, while that's cheap.
 
-**Build.** Tight UI loops, small edits and anything you want to watch: Cursor. Specifiable
-chunks and long multi-file refactors: Claude Code. For PHP bugs that don't throw, ask the
-Xdebug MCP (Cursor) to trace one entry point:
+**Build.** Tight UI loops, small edits and anything you want to watch: the generator. Specifiable
+chunks and long multi-file refactors: the reviewer tool. For PHP bugs that don't throw, ask the
+Xdebug MCP to trace one entry point:
 
 > Trace `Cart::total` using the unit test `testTotalSumsPrices`.
 
@@ -243,7 +243,7 @@ dev only, never production.
 1. CodeRabbit: preferably its review of the GitHub PR; when that isn't available, `coderabbit review --agent --base main`
    locally. See [how we run it](../skills/dev-flow/DEV-FLOW.md#coderabbit-how-we-run-it). The `pre-push` hook reminds
    you. Code is sent to CodeRabbit's servers.
-2. Claude Code, fresh session, **a different model from the one that wrote the code**:
+2. The independent reviewer, fresh session, **a different tool/model from the one that wrote the code**:
    ```
    /review-code
    ```
@@ -264,10 +264,10 @@ Then `/cleanup` for a style pass over just the branch's changes.
 
 **Playwright.** Two tools, different jobs:
 
-- *Questions* ("why is this blank on mobile?") → the Playwright MCP in Cursor. Ask in plain
+- *Questions* ("why is this blank on mobile?") → the Playwright MCP in your generator. Ask in plain
   words; it reads the accessibility tree, not screenshots.
-- *Test suites* → the agents, in Claude Code. ⚠️ Start Claude Code from `e2e/`, since
-  that's where `init-agents` wrote `.claude/agents/` and `.mcp.json`. **Scope the planner
+- *Test suites* → the agents, in the reviewer tool. ⚠️ Start it from `e2e/`, since
+  that's where `init-agents` wrote the agent files (`.opencode/` by default). **Scope the planner
   tightly** (it is the token-heavy step):
   > Explore /checkout including validation errors and the empty-cart case. Produce a test plan.
 
@@ -390,5 +390,5 @@ Changing the harness flags and re-running `harness-init` won't touch these files
   `LEFTHOOK_EXCLUDE=semgrep git commit ...`.
 - **GitHub Actions pinned to a tag get flagged by Semgrep.** The harness pins by commit SHA
   with the version in a comment; Dependabot keeps it current.
-- **The Xdebug and Playwright MCP servers are written to `.cursor/mcp.json`**, so they're
-  Cursor's. The Playwright *agents* are Claude Code's, via `e2e/.claude/`.
+- **The Xdebug and Playwright MCP servers are written to `.cursor/mcp.json` and `opencode.json`**, so they're
+  available to Cursor and OpenCode. The Playwright *agents* belong to the reviewer tool, via `e2e/.opencode/`.

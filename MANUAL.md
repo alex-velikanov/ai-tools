@@ -14,9 +14,10 @@ Details live elsewhere: the [harness](harness/README.md), the [dev flow](skills/
    ```bash
    git clone https://github.com/alex-velikanov/ai-tools.git ~/Documents/DEV/TOOLS
    ```
-2. Install the tools: Git, Python 3, lefthook, gitleaks, Semgrep and Claude Code. PHP and web projects also need Docker with
+2. Install the tools: Git, Python 3, lefthook, gitleaks, Semgrep, and the CLIs for your generator and reviewer
+   (e.g. DeepSeek via `dsh` and OpenCode). PHP and web projects also need Docker with
    Compose, running. Web projects need Node and npm on the host. Go projects need Go.
-3. Add the Superpowers plugin to Claude Code, Cursor or both.
+3. Add the Superpowers plugin to your chosen agent tools.
 4. Install the skills:
    ```bash
    ~/Documents/DEV/TOOLS/skills/install.sh
@@ -28,7 +29,7 @@ Details live elsewhere: the [harness](harness/README.md), the [dev flow](skills/
 
 ## Phase 1: get approval (company)
 
-6. Check which outside services may receive code or data: Claude, Cursor and CodeRabbit. Also check Semgrep's `--config=auto`
+6. Check which outside services may receive code or data: your generator, your reviewer, and CodeRabbit. Also check Semgrep's `--config=auto`
    (the commit hook uses it, and it contacts Semgrep's service) and the third-party debugging and browser MCP servers.
 7. Agree what the team will share: hooks, Docker files, agent instructions and Dependabot. Check the rules for branch names,
    commit author and AI attribution. This repo's own `CLAUDE.md` rules apply to this repo, not to yours.
@@ -102,7 +103,7 @@ Fix the valid findings and repeat the checks they affect. Record each dismissed 
     local findings, have your agent check and fix them. Run the tests again.
 26. Merge after the required checks and approvals pass.
 27. Check the release. For web projects, record the visual baseline **before** deploying and compare after
-    (`vr/vr.sh --record <url>`, then `vr/vr.sh <url>`). Use approved pages and test data: screenshots may go to Claude. Check
+    (`vr/vr.sh --record <url>`, then `vr/vr.sh <url>`). Use approved pages and test data: screenshots go to the VLM judge (OpenCode by default). Check
     error monitoring, such as Sentry, if the project has it.
 
 ## Later: learn from mistakes

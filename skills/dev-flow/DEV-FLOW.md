@@ -1,7 +1,7 @@
 # Dev flow
 
 How a task goes from "I have an idea" to "merged", which skill or tool does each step, and why.
-It combines Superpowers (installed as a plugin in both tools) with my own skills and the harness.
+It combines Superpowers (installed as a plugin in your chosen tools) with my own skills and the harness.
 
 Principles it enforces (from the baseline README): the session that wrote the code never
 certifies it; review the spec, not the diff; tests come from the spec; a reviewer must account for
@@ -33,18 +33,20 @@ every file; anything repeated weekly gets an eval.
 
 Steps 5 and 6 repeat as needed. Anything that fails sends you back to step 4.
 
-## Who does what: Cursor or Claude Code
+## Who does what: generator or reviewer
 
-From the baseline README: **if you can specify it, delegate it; if you have to watch it, do it in Cursor.**
+From the baseline README: **if you can specify it, delegate it; if you have to watch it, do it in the generator yourself.**
 
-| Cursor | Claude Code |
+| Generator (watched work) | Reviewer / delegated work |
 |---|---|
 | Tight visual loops, frontend iteration | Delegatable, specifiable work (steps 2-4 for a clear plan) |
 | Debugging with breakpoints, the Xdebug MCP | Independent review passes (step 7) |
 | Small surgical edits, exploring unfamiliar code | Playwright test planning, generation and healing |
 | | Long multi-file refactors |
 
-Skills work in both. Steps 1-3 are the same in either tool.
+Skills work in any tool. Steps 1-3 are the same regardless of which tool runs them. The pre-push
+review gate (`./scripts/ai-review.sh`) uses `AI_REVIEW_TOOL` / `AI_REVIEW_MODEL` — a different tool
+and model from the generator.
 
 ## Reviews: who covers what
 
@@ -124,5 +126,5 @@ twice, and a Semgrep rule if the mistake is detectable by pattern.
 ## Honest limits
 
 - This sequence has not yet been run end to end on a real task; each skill has been checked on its own.
-- Whether Cursor matches Claude Code on Superpowers' subagent dispatch is still an open question from the baseline README.
+- Whether your chosen generator matches on Superpowers' subagent dispatch is still an open question from the baseline README.
 - CodeRabbit (step 7) and the Sentry and GitHub parts are manual.

@@ -1,7 +1,7 @@
 # skills
 
-The single source of truth for my own skills. Edit them **here**; both Claude Code and Cursor
-pick them up from `~/.claude/skills/`, which holds symlinks back to this folder.
+The single source of truth for my own skills. Edit them **here**; agent tools with skill support
+pick them up from `~/.claude/skills/` (the shared install location), which holds symlinks back to this folder.
 
 ## The skills
 
@@ -41,7 +41,7 @@ git clone https://github.com/alex-velikanov/ai-tools.git ~/Documents/DEV/TOOLS
 
 | Asset | Source of truth | Seen by |
 |---|---|---|
-| The skills above | this folder | Claude Code (verified: startup log counts the user skills) and Cursor (verified live: its skill count rose when they were linked; cold-restart behaviour is the one thing not yet confirmed) via `~/.claude/skills` |
+| The skills above | this folder | tools that read `~/.claude/skills` (verified: Claude Code counts the user skills at startup; Cursor's skill count rose when they were linked — cold-restart behaviour is the one thing not yet confirmed) |
 | Superpowers (14 skills) | a plugin, installed separately in each tool | each tool keeps its own copy: `~/.claude/plugins/cache/` and `~/.cursor/plugins/cache/`. Not in this repo |
 | Cursor built-in skills | `~/.cursor/skills-cursor/`, managed by Cursor | Cursor. Don't edit |
 | `harness/core/files/evals/review-prompt.md` | harness template | copied into each project, then tuned there. It's the prompt the evals test, not a skill |

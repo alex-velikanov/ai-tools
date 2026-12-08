@@ -16,7 +16,7 @@ Stacks take an optional subdirectory (`--php=backend`); no value means the proje
 | Runs in Docker Compose (per project, versions pinned) | Runs on the host (the same for every project) |
 |---|---|
 | PHP, Composer, PHPUnit, PHPStan, Xdebug, **the Xdebug MCP** (`app` service) | gitleaks, Semgrep, lefthook (they read source text, not your runtime) |
-| Node and the dev server (`web` service) | `claude`, `gh`, `sentry-cli` |
+| Node and the dev server (`web` service) | `opencode`, `dsh`, `gh`, `sentry-cli` |
 | The database: `--db postgres[:tag]` or `mysql[:tag]` (`db` service) | Go (`go.mod` can pin a `toolchain`, so Go needs no container) |
 | | Playwright (`e2e/`) and the visual tool (`vr/`): they drive a browser against a URL, so they need a host Node, but any recent LTS, not your project's version |
 
@@ -64,14 +64,16 @@ test.sh                 the test suite (below)
 - **Exit:** `0` passed, `1` below the thresholds, `2` a case or a model reply is unusable (including a failed login). With no cases at all
   it exits `0` and says that nothing was evaluated (a warning annotation in GitHub Actions).
 
-It needs `python3` and a `claude` CLI recent enough to have `--safe-mode` and `--json-schema`. `MODEL` (default `sonnet`) picks the
+It needs `python3` and a reviewer CLI: `claude` (needs `--safe-mode` and `--json-schema`) or `opencode` (`--format json`).
+`REVIEWER` (default `claude`) picks the CLI; `MODEL` (default `sonnet` for claude, `opencode/kimi-k3.1-pro` for opencode) picks the
 reviewer; `GRADER_MODEL` (default `MODEL`) picks the grader.
 
 ### How we run evals: locally (decided 2026-11-26)
 **For now, evals run only on our own machines. Do not set up an API key or a token for them.**
 
 - **Run:** from the project folder, `./evals/run.sh`. Do it after changing `evals/review-prompt.md` or switching models. Nothing runs it
-  for you, including the monthly check for model drift.
+  for you, including the monthly check for model drift. To score the OpenCode reviewer instead of Claude, run
+  `REVIEWER=opencode MODEL=opencode/kimi-k3.1-pro ./evals/run.sh`.
 - **Sign-in:** the `claude` command line must be signed in (`claude auth status`; if it is not, `claude auth login`). Signing in to the
   desktop app or the website may not sign in the command line.
 - **Cost:** with a `claude.ai` subscription sign-in there is no separate API bill, and runs count against the plan's usage limits (check

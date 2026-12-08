@@ -5,7 +5,7 @@ This repository contains development tools and practices that I use across diffe
 | **Start here:** set up a repo and build a feature, step by step | [`MANUAL.md`](MANUAL.md) |
 | Bootstrap a project with the harness (hooks, secret/code scanning, evals, MCP config, Docker runtime for PHP/Node/DB) | [`harness/`](harness/README.md) — the `harness-init` command |
 | Worked example: a new PHP + React app, step by step | [`harness/WALKTHROUGH-php-react.md`](harness/WALKTHROUGH-php-react.md) |
-| My skills for Claude Code and Cursor (single source, with installer) | [`skills/`](skills/README.md) |
+| My skills for any agent tool (single source, with installer) | [`skills/`](skills/README.md) |
 | The dev flow: which skill at which step, and why | [`skills/dev-flow/DEV-FLOW.md`](skills/dev-flow/DEV-FLOW.md) — or run `/dev-flow` |
 | The design these implement | the baseline below |
 
@@ -15,7 +15,7 @@ This repository contains development tools and practices that I use across diffe
 **Date:** August 2026
 **Status:** Agreed baseline. Build from this.
 **Scope:** PHP, Go, JS, front end, light DevOps. Solo developer.
-**Cost:** Cursor Pro ($20/mo), Claude Pro ($20/mo). Everything else free or token-cost only.
+**Cost:** two independent agent subscriptions — one generator, one reviewer (e.g. DeepSeek + OpenCode). Everything else free or token-cost only.
 
 ---
 
@@ -23,7 +23,7 @@ This repository contains development tools and practices that I use across diffe
 
 **Generator ≠ verifier.** Never accept "correct" from the session that wrote the code — same distribution, same blind spots, and it will defend its own reasoning. Verification comes from a different model, a fresh context, or a mechanical check.
 
-**Different model for review.** Whatever generated the code, review with something else. A different harness (Cursor → Claude Code) gives fresh context and a different tool loop, but not different weights. Set the model deliberately.
+**Different model for review.** Whatever generated the code, review with something else. A different harness (a different tool *and* a different model) gives fresh context and different weights. Set the model deliberately.
 
 **Review the spec, not the diff.** Agent produces a plan first; you review 20 lines of intent instead of 600 lines of code. Wrong approaches are cheap to kill here and expensive to kill after implementation.
 
@@ -37,20 +37,21 @@ This repository contains development tools and practices that I use across diffe
 
 **Evals on repeated workflows.** Any prompt you run weekly — a review template, the visual rubric — needs a handful of fixed cases you re-run when you change it. Otherwise quality drifts invisibly.
 
+**Roles, not vendors.** The stack below names specific tools, but every role is swappable. The only invariant is that the *generator* and the *reviewer* are two independent tools with different model weights. The harness writes this as `AI_REVIEW_TOOL` / `AI_REVIEW_MODEL` (default: OpenCode / `opencode/kimi-k3.1-pro` reviewing a DeepSeek generator). Swap either side without touching the rest.
+
 ---
 
 ## 2. The stack
 
 | Layer | Tool | Cost |
 |---|---|---|
-| **Code** | Cursor Pro + Superpowers | $20/mo |
-| | Cursor worktrees, `/best-of-n`, `cursor-agent` CLI | included |
-| **Review** | CodeRabbit IDE extension (pre-push) | free |
-| | Claude Code + Superpowers (spec compliance) | plan |
+| **Generate** | a generator agent (DeepSeek via `dsh`, or Cursor, or OpenCode's build agent) | one subscription |
+| **Review** | an independent reviewer agent (OpenCode `kimi-k3.1-pro`, or Claude Code, or Codex) | one subscription |
+| | CodeRabbit IDE extension (pre-push) | free |
 | | Semgrep CE | free |
 | | PHPStan / golangci-lint / tsc / Biome | free |
-| **QA** | Playwright MCP (Cursor) | free |
-| | Playwright Agents (Claude Code) | plan |
+| **QA** | Playwright MCP (any tool) | free |
+| | Playwright Agents (`--loop=claude\|opencode\|codex\|vscode`) | plan |
 | | Custom visual fidelity tool | tokens |
 | **Debug** | `koriym/xdebug-mcp` (PHP) | free |
 | | `mcp-debugger` (Go, JS/Node, +5) | free |
@@ -63,7 +64,7 @@ This repository contains development tools and practices that I use across diffe
 
 ## 3. Coding
 
-**Cursor Pro + Occasionally Claud Code**  Cursor covers what a separate terminal agent was supposed to add:
+**The generator role**  Cursor is one generator option (below); DeepSeek via `dsh`, OpenCode, or Claude Code are others. Cursor covers what a separate terminal agent was supposed to add:
 
 - `/worktree` — parallel agents in isolated git checkouts, built in
 - `/best-of-n` — same task across multiple models, each in its own worktree, results side by side
@@ -75,14 +76,14 @@ This repository contains development tools and practices that I use across diffe
 
 **Division of labour:**
 
-| Cursor | Claude Code |
+| Generator (watched work) | Reviewer / delegated work |
 |---|---|
 | Tight visual loops, frontend iteration | Delegatable, specifiable work |
 | Debugging with breakpoints | Independent review passes |
 | Small surgical edits, tab completion | Playwright test planning/generation/healing |
 | Exploring unfamiliar code | Long multi-file refactors |
 
-Rule of thumb: **if you can specify it, delegate it; if you have to watch it, do it in Cursor.**
+Rule of thumb: **if you can specify it, delegate it; if you have to watch it, do it in the generator yourself.**
 
 **Cursor Automations** — not yet examined.
 
@@ -109,7 +110,7 @@ Covers the two weaknesses of a DIY agent review: **corpus-tuned heuristics** (it
 
 *Note:* the free tier's **PR** reviews are summary-only — full PR review moved to Pro ($24/dev/mo). The IDE reviewer is the free capability, and it sits earlier in the loop anyway.
 
-### 4.2 Claude Code + Superpowers
+### 4.2 Independent review session (any tool)
 
 The pass no commercial reviewer can do: **spec compliance.** `requesting-code-review` reviews against the *approved plan*, not against general good practice.
 
@@ -760,7 +761,7 @@ Never fetch full logs — 30k+ lines of setup noise.
 
 | Rejected | Why |
 |---|---|
-| **Second paid agent** (Claude Code sub, Codex) | Cursor's `/worktree`, `/best-of-n`, and `cursor-agent` CLI already cover parallelism, delegation, and headless scripting. Revisit only on a specific trigger: consistently hitting quota, or a named task class Cursor's harness underperforms on. |
+| **Second paid agent** (Claude Code sub, Codex) | *Revisited 2026-12: adopted.* The reviewer is now an independent second subscription (OpenCode / `kimi-k3.1-pro` by default), and the generator is swappable (DeepSeek via `dsh`, Cursor, or OpenCode). The earlier rejection was Cursor-centric; the pair is now a first-class part of the stack, not a fallback. |
 | **GitHub MCP** | `gh` covers CI logs and PR diffs, costs **zero context tokens until used**, and composes with grep/jq. The MCP's default toolset is ~26 tools / ~4.2k tokens **every turn**. Three lines in AGENTS.md buy most of the value. Add later only for inline review comments, a `--read-only` surface for unattended agents, or shell-less cloud agents. |
 | **Greptile** | Moved to **$30 + $1/review after 50**. ~42 PRs/dev before overage; ~$339/seat at 300 PRs. Per-review pricing directly taxes an agentic workflow that increases PR count. Its zero-false-positive precision is real and irrelevant under that model. |
 | **Cursor Bugbot** | Usage-based since May 2026, billing **from your included Pro usage at ~$1.00–1.50/run**. 15 PRs/month ≈ your whole $20 balance. The real cost is opportunity cost — every review is an agent task you didn't run. Prose-only findings when you already have an agent that can fix things. Reconsider for a team, or if you'd genuinely skip the pre-push review. |
@@ -832,6 +833,6 @@ Never fetch full logs — 30k+ lines of setup noise.
 **Per new project**
 
 - `AGENTS.md` + `CLAUDE.md` symlink
-- Project-scoped `.cursor/mcp.json`
+- Project-scoped `.cursor/mcp.json` and `opencode.json`
 - Linter config (PHPStan / golangci-lint / tsc / Biome)
 - Semgrep custom rules as failures accumulate
