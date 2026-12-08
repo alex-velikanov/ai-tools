@@ -1,0 +1,10 @@
+#!/usr/bin/env sh
+# docker compose, run as the host user.
+#
+# The containers must use your uid/gid: files they write into the bind mount (composer.lock, vendor/,
+# node_modules/) otherwise belong to another user, and neither you nor the hooks can change or delete
+# them. Compose substitutes variables but cannot run id(1), so this wrapper supplies the ids. Use it
+# instead of raw `docker compose` on a machine whose user is not uid 1000.
+set -eu
+HOST_UID="$(id -u)"; HOST_GID="$(id -g)"; export HOST_UID HOST_GID
+exec docker compose "$@"

@@ -1,6 +1,6 @@
 # Commands
-Web dev:    docker compose up -d web               # http://localhost:5173 (dev server runs in a container)
-Web build:  docker compose exec -T web npm run build
+Web dev:    ./scripts/dc up -d web               # http://localhost:5173 (dev server runs in a container)
+Web build:  ./scripts/dc exec -T web npm run build
 Web e2e:    cd e2e && npx playwright test          # runs on the host against the running dev server
 Visual reg: vr/vr.sh --record <base-url>           # baseline the known-good build; edit vr/pages.json first
             vr/vr.sh <base-url>                    # compare to that baseline; open vr/report/index.html

@@ -358,7 +358,7 @@ Cursor starts it through Docker, and the entry is written for you into `.cursor/
 
 - **`-T` is mandatory.** It disables TTY allocation; with a TTY attached the stdio JSON-RPC stream is mangled and the server silently fails to handshake.
 - **Use an absolute `-f` path.** Cursor spawns the process without your shell's working directory.
-- It needs Xdebug 3.x and `ext-sockets`, both already in the generated image, and the `app` container must be running (`docker compose up -d`).
+- It needs Xdebug 3.x and `ext-sockets`, both already in the generated image, and the `app` container must be running (`./scripts/dc up -d`).
 - Traces therefore run against the project's real PHP version and its real database container, not whatever is on the host.
 
 | Tool | Gives the agent |

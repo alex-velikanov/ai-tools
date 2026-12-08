@@ -32,7 +32,7 @@ gitc() { git -C "$1" -c user.name=harness-test -c user.email=test@example.com "$
 free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
 
 cleanup() {
-  for d in "${COMPOSE_DIRS[@]:-}"; do [ -n "$d" ] && [ -f "$d/compose.yaml" ] && (cd "$d" && WEB_PORT="$(cat "$d/.port" 2>/dev/null || echo 5173)" docker compose down -v --remove-orphans >/dev/null 2>&1); done
+  for d in "${COMPOSE_DIRS[@]:-}"; do [ -n "$d" ] && [ -f "$d/compose.yaml" ] && (cd "$d" && WEB_PORT="$(cat "$d/.port" 2>/dev/null || echo 5173)" HOST_UID="$(id -u)" HOST_GID="$(id -g)" docker compose down -v --remove-orphans >/dev/null 2>&1); done
   if [ "$KEEP" = 1 ]; then echo "kept: $WORK"; else rm -rf "$WORK"; fi
 }
 trap cleanup EXIT
@@ -456,7 +456,7 @@ if [ "$UPDATE" = 1 ]; then echo; echo "snapshots regenerated — review: git -C 
 if [ "$TIER" = full ]; then
   for t in docker semgrep gitleaks lefthook node npm go; do have "$t" || { echo "full tier needs '$t' on the host"; exit 2; }; done
   docker info >/dev/null 2>&1 || { echo "full tier needs a running Docker daemon"; exit 2; }
-  dc() { local d="$1"; shift; (cd "$d" && WEB_PORT="$(cat "$d/.port")" docker compose "$@"); }
+  dc() { local d="$1"; shift; (cd "$d" && WEB_PORT="$(cat "$d/.port")" ./scripts/dc "$@"); }
   wait_http() { for _ in $(seq 1 60); do [ "$(curl -s -o /dev/null -w '%{http_code}' "$1" 2>/dev/null)" = 200 ] && return 0; sleep 2; done; return 1; }
   mcp_handshake() { echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | "$@" 2>/dev/null | grep '^{' | python3 -c "import sys,json; t=[x['name'] for x in json.loads(sys.stdin.readline())['result']['tools']]; assert 'xtrace' in t and 'xstep' in t, t"; }
   export -f dc mcp_handshake

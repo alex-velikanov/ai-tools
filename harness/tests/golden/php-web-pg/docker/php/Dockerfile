@@ -24,6 +24,8 @@ ENV COMPOSER_HOME=/opt/composer \
     PATH="/opt/composer/vendor/bin:${PATH}"
 RUN composer global require koriym/xdebug-mcp --no-interaction
 
-RUN useradd --create-home --uid 1000 dev
-USER dev
+# No USER on purpose: compose.yaml runs this service as the host uid/gid, so files written into the
+# bind mount belong to the developer running the project. That uid has no passwd entry here, so HOME
+# points at /tmp; the composer cache and home are already set above.
+ENV HOME=/tmp
 WORKDIR /app

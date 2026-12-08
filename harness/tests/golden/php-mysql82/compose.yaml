@@ -6,6 +6,9 @@ services:
       context: ./docker/php
       args:
         PHP_VERSION: "8.2"
+    # Run as the host user so bind-mounted files (composer.lock, vendor/) stay writable on both sides.
+    # Compose cannot call id(1): ./scripts/dc supplies these ids, harness-init exports them for its own calls.
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     working_dir: /app
     volumes:
       - ./.:/app

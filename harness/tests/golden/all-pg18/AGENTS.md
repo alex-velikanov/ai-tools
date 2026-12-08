@@ -1,20 +1,20 @@
 # Commands
-Up:        docker compose up -d --build            # starts PHP, Node, postgres in containers; see compose.yaml
-PHP test:  docker compose exec -T app vendor/bin/phpunit
-PHP lint:  docker compose exec -T app vendor/bin/phpstan analyse -c phpstan.neon.dist   # start at level 6, raise one at a time
-PHP shell: docker compose exec app bash
+Up:        ./scripts/dc up -d --build            # starts PHP, Node, postgres in containers; see compose.yaml
+PHP test:  ./scripts/dc exec -T app vendor/bin/phpunit
+PHP lint:  ./scripts/dc exec -T app vendor/bin/phpstan analyse -c phpstan.neon.dist   # start at level 6, raise one at a time
+PHP shell: ./scripts/dc exec app bash
 PHP trace: Xdebug MCP (`xtrace`) runs inside the app container; trace one entry point, never a whole request. Local dev only.
 Go test:  cd svc && go test -race ./...
 Go vet:   cd svc && go vet ./...
 Go debug: try `dlv` / `go tool pprof` through the shell before adding any debugger MCP.
-Web dev:    docker compose up -d web               # http://localhost:5173 (dev server runs in a container)
-Web build:  docker compose exec -T web npm run build
+Web dev:    ./scripts/dc up -d web               # http://localhost:5173 (dev server runs in a container)
+Web build:  ./scripts/dc exec -T web npm run build
 Web e2e:    cd e2e && npx playwright test          # runs on the host against the running dev server
 Visual reg: vr/vr.sh --record <base-url>           # baseline the known-good build; edit vr/pages.json first
             vr/vr.sh <base-url>                    # compare to that baseline; open vr/report/index.html
             vr/vr.sh --discover <base-url>         # list linked/sitemap pages missing from pages.json (changes nothing)
             vr/vr.sh --login <profile> [--manual] <base-url>   # pages behind a login: log in once (credentials from VR_<PROFILE>_USER/_PASSWORD)
-DB shell:  docker compose exec db psql -U app app
+DB shell:  ./scripts/dc exec db psql -U app app
 
 # Structure
 TODO: where domain logic, HTTP layer, and tests live; what each directory is for.

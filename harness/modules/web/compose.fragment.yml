@@ -1,6 +1,11 @@
   web:
     image: node:{{NODE_VERSION}}-alpine
+    # Run as the host user, like `app`: node_modules/ and dist/ must not end up owned by root.
+    user: "${HOST_UID:-1000}:${HOST_GID:-1000}"
     working_dir: /app
+    environment:
+      HOME: /tmp                 # this uid has no passwd entry in the image
+      npm_config_cache: /tmp/.npm
     volumes:
       - ./{{WEB_DIR}}:/app
     ports:

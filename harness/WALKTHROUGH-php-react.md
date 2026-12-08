@@ -103,10 +103,10 @@ machine. (On this machine that mattered: PHPUnit resolved to `^12.5` in the PHP 
 host's PHP 8.5.)
 
 ```bash
-docker compose exec -T app composer require --dev phpunit/phpunit
+./scripts/dc exec -T app composer require --dev phpunit/phpunit
 ```
 
-Namespaced tests need `autoload-dev`. Add this to `backend/composer.json`, then `docker compose exec -T app composer dump-autoload`:
+Namespaced tests need `autoload-dev`. Add this to `backend/composer.json`, then `./scripts/dc exec -T app composer dump-autoload`:
 
 ```json
 "autoload-dev": { "psr-4": { "Acme\\Shop\\Tests\\": "tests/" } }
@@ -153,11 +153,11 @@ final class CartTest extends TestCase
 Check everything:
 
 ```bash
-docker compose exec -T app vendor/bin/phpunit                                  # OK (1 test, 1 assertion)
-docker compose exec -T app vendor/bin/phpstan analyse -c phpstan.neon.dist     # [OK] No errors
+./scripts/dc exec -T app vendor/bin/phpunit                                  # OK (1 test, 1 assertion)
+./scripts/dc exec -T app vendor/bin/phpstan analyse -c phpstan.neon.dist     # [OK] No errors
 curl -s -o /dev/null -w '%{http_code}\n' http://localhost:5173/                # 200: the Vite dev server in the web container
 (cd e2e && npx playwright test)                                                # seed test passes, from the host
-docker compose exec db psql -U app app -c 'select version();'                  # Postgres is up
+./scripts/dc exec db psql -U app app -c 'select version();'                  # Postgres is up
 ```
 
 Prove the secret hook blocks a real-looking key. (Don't use `AKIAIOSFODNN7EXAMPLE`: it's
@@ -183,7 +183,7 @@ one inline with a reason, e.g. `// nosemgrep: <rule-id>` **on the same line** as
 
 ## 4. Write the real `AGENTS.md`
 
-The harness generated the **Commands** section from your stacks (they all go through `docker compose`). The **Structure** and
+The harness generated the **Commands** section from your stacks (they all go through `./scripts/dc`, a one-line wrapper that runs `docker compose` as your uid). The **Structure** and
 **Rules** sections are `TODO`, because only you know them. Fill in facts, not wishes:
 
 ```md
@@ -212,7 +212,7 @@ step you're on and what to run next.
 Start the stack when you sit down (the Xdebug MCP needs the `app` container running):
 
 ```bash
-docker compose up -d
+./scripts/dc up -d
 ```
 
 The split from the baseline doc: **if you can specify it, delegate it (the reviewer tool); if you
@@ -340,7 +340,7 @@ non-zero at severity 3 or above. Calibrate `vr/rubric.md` against about 20 label
   folder and `vr.sh` keeps everything of the project there (`pages.json`, `baseline/`, `.auth/`, `report/`, an optional `rubric.md`), so the
   tool's folder is only code and never written to.
 - If Playwright cannot find its Chromium, set `VR_CHROMIUM` to a Chrome or Chromium binary. It needs a running site: locally that is
-  `docker compose up -d web`, then `vr/vr.sh http://localhost:5173`.
+  `./scripts/dc up -d web`, then `vr/vr.sh http://localhost:5173`.
 
 ---
 
@@ -371,7 +371,7 @@ with a diff you can merge by hand. `--force` overwrites, so use it only when you
 
 PHP, Node and the database versions live in `compose.yaml` and `docker/php/Dockerfile`, which are yours to edit once generated.
 To move a project from PHP 8.3 to 8.4: change `PHP_VERSION` under `app.build.args` in `compose.yaml` (and the `ARG` default in the
-Dockerfile), run `docker compose build app && docker compose up -d`, then `docker compose exec -T app composer update`.
+Dockerfile), run `./scripts/dc build app && ./scripts/dc up -d`, then `./scripts/dc exec -T app composer update`.
 Changing the harness flags and re-running `harness-init` won't touch these files, since they exist and differ.
 
 ---
@@ -382,8 +382,8 @@ Changing the harness flags and re-running `harness-init` won't touch these files
 - **Namespaced tests need `autoload-dev`** in `composer.json` (step 3).
 - **The Xdebug MCP needs `ext-sockets`.** A plain `php:*-cli` image doesn't have it; the Dockerfile adds it. The MCP is baked into the image, so it isn't a dependency of your project.
 - **The MCP must run without a TTY:** `docker compose exec -T`. Without `-T`, the JSON-RPC stream is mangled and the server silently fails to handshake. The generated `.cursor/mcp.json` already has it and uses an absolute `-f` path, because Cursor spawns the process without your shell's working directory.
-- **The `app` container must be running** for the MCP to work (`docker compose up -d`).
-- **Files created in containers are owned by you on macOS** (OrbStack maps the user). On Linux, the container user is uid 1000; if yours differs, adjust the `useradd --uid` in the Dockerfile.
+- **The `app` container must be running** for the MCP to work (`./scripts/dc up -d`).
+- **Files created in containers are owned by you.** `app` and `web` run as your uid/gid, supplied by `./scripts/dc`; raw `docker compose` falls back to 1000, so use the wrapper on a host whose user is not uid 1000 (harness/README.md, "The containers run as you").
 - **Postgres 18 moved its data directory**; the harness mounts the right path for the tag you choose.
 - **Semgrep's engine segfaults now and then on this machine.** The hook retries once; a real
   finding or a second crash still blocks the commit. Skip a hook deliberately with

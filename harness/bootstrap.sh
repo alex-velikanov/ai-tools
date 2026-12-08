@@ -7,6 +7,10 @@ set -euo pipefail
 # Resolve symlinks so this works when invoked via /usr/local/bin/harness-init.
 HARNESS_DIR="$(cd "$(dirname "$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "${BASH_SOURCE[0]}")")" && pwd)"
 
+# Containers run as the invoking user (compose.yaml `user:`), so files written into the bind mount stay
+# writable by the project and by the hooks. Compose cannot run id(1) itself, so the ids come from here.
+HOST_UID="$(id -u)"; HOST_GID="$(id -g)"; export HOST_UID HOST_GID
+
 usage() {
   cat <<'EOF'
 Usage: harness-init <target-dir> [--php[=dir]] [--go[=dir]] [--web[=dir]] [options]
@@ -291,8 +295,8 @@ put "$TMP/dependabot" ".github/dependabot.yml"
 { cat "$HARNESS_DIR/core/fragments/AGENTS.head.md"
   for m in $MODS; do cat "$HARNESS_DIR/modules/$m/AGENTS.commands.md"; done
   if [ -z "$MODS" ]; then echo "TODO: test / lint / run commands"; fi
-  if [ "$DB_KIND" = postgres ]; then echo 'DB shell:  docker compose exec db psql -U app app'; fi
-  if [ "$DB_KIND" = mysql ]; then echo 'DB shell:  docker compose exec db mysql -uapp -pdev app'; fi
+  if [ "$DB_KIND" = postgres ]; then echo 'DB shell:  ./scripts/dc exec db psql -U app app'; fi
+  if [ "$DB_KIND" = mysql ]; then echo 'DB shell:  ./scripts/dc exec db mysql -uapp -pdev app'; fi
   cat "$HARNESS_DIR/core/fragments/AGENTS.tail.md"; } | render > "$TMP/agents"
 put "$TMP/agents" "AGENTS.md"
 

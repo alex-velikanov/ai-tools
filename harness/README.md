@@ -23,6 +23,22 @@ Stacks take an optional subdirectory (`--php=backend`); no value means the proje
 There is deliberately no "run PHP on the host" mode. Two projects can use different PHP, Node and database versions at the same time
 without touching your machine's tooling, and the Xdebug build and the MCP live in the project's own image.
 
+### The containers run as you
+
+`app` and `web` are started with `user: "${HOST_UID:-1000}:${HOST_GID:-1000}"`, and the PHP image bakes no user of its own. Everything
+the containers write into the bind mount — `composer.lock`, `vendor/`, `node_modules/`, `dist/` — is therefore owned by you: you can edit
+it on the host, and the test teardown can delete it. (Before this, the PHP container ran as a hardcoded `uid 1000`, so a developer whose
+user was uid 1001 got `./composer.json is not writable` on every install; and `web` ran as root, leaving root-owned `node_modules/`.)
+
+Compose substitutes variables but cannot run `id -u`, so the ids are supplied by whatever launches it:
+
+- `harness-init` exports `HOST_UID`/`HOST_GID` for its own build/up/exec calls.
+- The generated `./scripts/dc` wrapper does the same and then `exec docker compose "$@"`; the commands in the generated `AGENTS.md` use it.
+- **Trade-off:** raw `docker compose ...` sees neither, so it falls back to `1000:1000`. That is the common case and works; on a host whose
+  user has another uid it fails with `Permission denied` on the bind mount. The alternative — baking the uid into the image, or committing
+  a machine-specific `.env` — makes the image or the repo machine-specific, and a rebuild silently resets it. The wrapper costs one
+  indirection and stays correct on every machine.
+
 Options: `--php-version` (default 8.3), `--node-version` (default 22), `--db` (default none; postgres 16 or mysql 8.4 unless you give a tag).
 
 ## What it does
