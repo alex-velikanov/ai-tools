@@ -5,7 +5,7 @@
   "agent": {
     "plan": {
       "model": "opencode/kimi-k3.1-pro",
-      "description": "Independent reviewer/architect — different weights from the generator"
+      "description": "Independent reviewer/architect (different weights from the generator)"
     },
     "build": {
       "model": "opencode/glm-5.3",
