@@ -339,6 +339,33 @@ case "$MCP_OUT" in
   *) N_SAME=$((N_SAME+1)); log same ".cursor/mcp.json" ;;
 esac
 
+# OpenCode config: model/agent defaults plus the same MCP servers, merged into opencode.json
+# without replacing a user's model/agent settings or an existing server entry.
+render "$HARNESS_DIR/core/fragments/opencode.json" > "$TMP/opencode.head"
+ofrags=""; for m in $MODS; do if [ -f "$HARNESS_DIR/modules/$m/opencode.mcp.fragment.json" ]; then render "$HARNESS_DIR/modules/$m/opencode.mcp.fragment.json" > "$TMP/opencode.mcp.$m"; ofrags="$ofrags $TMP/opencode.mcp.$m"; fi; done
+OPC_OUT="$(python3 - "$TMP/opencode.head" "$TARGET/opencode.json" "$DRY" $ofrags <<'PY'
+import json, os, sys
+head, dest, dry, frags = sys.argv[1], sys.argv[2], sys.argv[3] == "1", sys.argv[4:]
+new = not os.path.exists(dest)
+cfg = json.load(open(head)) if new else json.load(open(dest))
+mcp = cfg.setdefault("mcp", {})
+added = []
+for f in frags:
+    for name, spec in json.load(open(f)).items():
+        if name not in mcp:
+            mcp[name] = spec; added.append(name)
+if (new or added) and not dry:
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    json.dump(cfg, open(dest, "w"), indent=2); open(dest, "a").write("\n")
+print("created" if new else ("merged:" + ",".join(added) if added else "same"))
+PY
+)"
+case "$OPC_OUT" in
+  created) N_NEW=$((N_NEW+1)); log created "opencode.json" ;;
+  merged:*) N_MERGED=$((N_MERGED+1)); log merged "opencode.json (+${OPC_OUT#merged:})" ;;
+  *) N_SAME=$((N_SAME+1)); log same "opencode.json" ;;
+esac
+
 gi=("$HARNESS_DIR/core/fragments/gitignore.fragment")
 for m in $MODS; do gi+=("$HARNESS_DIR/modules/$m/gitignore.fragment"); done
 append_gitignore "${gi[@]}"

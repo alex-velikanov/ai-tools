@@ -1,0 +1,7 @@
+{
+  "xdebug": {
+    "type": "local",
+    "command": ["{{DOCKER_BIN}}", "compose", "-f", "{{PROJECT_ROOT}}/compose.yaml", "exec", "-T", "app", "xdebug-mcp"],
+    "enabled": true
+  }
+}
