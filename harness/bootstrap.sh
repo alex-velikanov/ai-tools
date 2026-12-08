@@ -28,8 +28,9 @@ Other options:
   --dry-run     show what would happen, write nothing
   -h, --help    this help
 
-Always applied: lefthook (gitleaks + semgrep), .semgrepignore, evals/ harness, eval.yml,
-Dependabot, AGENTS.md (+ CLAUDE.md symlink), .review-log.md, .cursor/mcp.json.
+Always applied: lefthook (gitleaks + semgrep + the pre-push AI review gate), .semgrepignore,
+evals/ harness, eval.yml, Dependabot, AGENTS.md (+ CLAUDE.md symlink), .review-log.md,
+.cursor/mcp.json, opencode.json.
 EOF
 }
 
@@ -382,7 +383,12 @@ fi
 echo; echo "Tools:"
 need() { if command -v "$1" >/dev/null 2>&1; then log ok "$1"; else log MISSING "$1 — $2"; fi; }
 need git "xcode-select --install"; need semgrep "brew install semgrep"; need gitleaks "brew install gitleaks"
-need lefthook "brew install lefthook"; need claude "npm i -g @anthropic-ai/claude-code (evals + vr.sh shell out to it)"
+need lefthook "brew install lefthook"
+case "${AI_REVIEW_TOOL:-opencode}" in
+  opencode) if command -v opencode >/dev/null 2>&1 || [ -x "$HOME/.opencode/bin/opencode" ]; then log ok opencode; else log MISSING "opencode — install from opencode.ai (or set AI_REVIEW_TOOL=none to disable the review gate)"; fi ;;
+  claude)   need claude "npm i -g @anthropic-ai/claude-code" ;;
+  dsh)      need dsh "install DeepSeek Harness" ;;
+esac
 if [ "$PHP" = 1 ] || [ "$WEB" = 1 ] || [ "$DB_KIND" != none ]; then
   need docker "install OrbStack or Docker Desktop"
   if docker compose version >/dev/null 2>&1; then log ok "docker compose"; else log MISSING "docker compose plugin"; fi
@@ -399,7 +405,9 @@ if [ "$PHP" = 1 ] && [ -f "$TARGET/$PHP_DIR/composer.json" ]; then
 fi
 if [ "$WEB" = 1 ]; then
   INSTALL_CMDS+=("cd '$TARGET/e2e' && { npm ls @playwright/test >/dev/null 2>&1 || npm i -D @playwright/test; } && npx playwright install chromium chromium-headless-shell")
-  INSTALL_CMDS+=("cd '$TARGET/e2e' && [ -f .claude/agents/playwright-test-planner.md ] || { [ -f seed.spec.ts ] && cp seed.spec.ts \"$TMP/seed.bak\"; npx playwright init-agents --loop=claude; [ -f \"$TMP/seed.bak\" ] && cp \"$TMP/seed.bak\" seed.spec.ts; true; }")
+  PLAYWRIGHT_LOOP="${PLAYWRIGHT_LOOP:-opencode}"
+  LOOP_DIR=".claude/agents"; [ "$PLAYWRIGHT_LOOP" = opencode ] && LOOP_DIR=".opencode/agent"
+  INSTALL_CMDS+=("cd '$TARGET/e2e' && [ -d '$LOOP_DIR' ] || { [ -f seed.spec.ts ] && cp seed.spec.ts \"$TMP/seed.bak\"; npx playwright init-agents --loop=\"$PLAYWRIGHT_LOOP\"; [ -f \"$TMP/seed.bak\" ] && cp \"$TMP/seed.bak\" seed.spec.ts; true; }")
   INSTALL_CMDS+=("cd '$TARGET/vr' && npm install")
 fi
 echo; echo "Installs:"
@@ -418,9 +426,11 @@ cat <<EOF
 Still manual (once per project):
   1. Fill in AGENTS.md "Structure" and "Rules" with real facts; verify the Commands section.
   2. Set vr/pages.json to your real URLs (web).
-  3. Push to GitHub, then: branch protection on main; gh workflow disable eval.yml (evals run locally: ./evals/run.sh).
-  4. Sentry: create project, set rate limits BEFORE pointing prod at it, then add the SDK.
-  5. After ~2 weeks of real work: ./evals/harvest.sh, curate ~12 cases (about half clean).
+  3. Review gate: ./scripts/ai-review.sh runs on push; set AI_REVIEW_TOOL / AI_REVIEW_MODEL if you
+     use a reviewer other than opencode / opencode/kimi-k3.1-pro (AI_REVIEW_TOOL=none disables it).
+  4. Push to GitHub, then: branch protection on main; gh workflow disable eval.yml (evals run locally: ./evals/run.sh).
+  5. Sentry: create project, set rate limits BEFORE pointing prod at it, then add the SDK.
+  6. After ~2 weeks of real work: ./evals/harvest.sh, curate ~12 cases (about half clean).
 EOF
 [ "$N_SKIP" -gt 0 ] && echo "  (!) $N_SKIP existing file(s) were left untouched — review the diffs above."
 exit 0
